@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ipar 4.0 - Szenzor Dashboard</title>
+    <!-- Chart.js könyvtár betöltése az interaktív grafikonhoz -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        h1 { color: #2c3e50; text-align: center; }
+        .alert { background-color: #ff4d4d; color: white; padding: 10px; border-radius: 5px; display: none; text-align: center; font-weight: bold; margin-bottom: 20px;}
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🏭 Élő Gyártósori Szenzoradatok (Palantir-lite)</h1>
+    <div id="alertBox" class="alert">FIGYELEM: A Gép_Alpha túlmelegedett! (> 80 °C)</div>
+    <canvas id="sensorChart" width="800" height="400"></canvas>
+</div>
+
+<script>
+    const ctx = document.getElementById('sensorChart').getContext('2d');
+    
+    // Grafikon alapbeállításai
+    const sensorChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                { label: 'Gép Alpha (°C)', borderColor: 'rgb(255, 99, 132)', data: [], tension: 0.3 },
+                { label: 'Gép Beta (°C)', borderColor: 'rgb(54, 162, 235)', data: [], tension: 0.3 }
+            ]
+        },
+        options: { animation: false, scales: { y: { min: 40, max: 100 } } }
+    });
+
+    // Adatok lekérése a Python API-ból (Backend összekötése a Frontenddel)
+    async function fetchData() {
+        try {
+            const response = await fetch('http://127.0.0.1:8000/api/sensor-data');
+            const data = await response.json();
+
+            // Adatok szétválogatása gépek szerint
+            const alphaData = data.filter(d => d.machine_id === "Gép_Alpha");
+            const betaData = data.filter(d => d.machine_id === "Gép_Beta");
+
+            // Időbélyegek frissítése (X tengely)
+            sensorChart.data.labels = alphaData.map(d => d.timestamp.split(" ")[1]); 
+            
+            // Hőmérsékletek frissítése (Y tengely)
+            sensorChart.data.datasets[0].data = alphaData.map(d => d.temperature);
+            sensorChart.data.datasets[1].data = betaData.map(d => d.temperature);
+
+            sensorChart.update();
+
+            // Riasztási logika bemutatása (Ha 80 fok felé megy az Alpha)
+            const latestAlphaTemp = alphaData[alphaData.length - 1]?.temperature;
+            const alertBox = document.getElementById('alertBox');
+            if (latestAlphaTemp > 80) {
+                alertBox.style.display = 'block';
+            } else {
+                alertBox.style.display = 'none';
+            }
+
+        } catch (error) {
+            console.error("Hiba az adatok lekérésekor:", error);
+        }
+    }
+
+    // 2 másodpercenként frissítjük a grafikont
+    setInterval(fetchData, 2000);
+</script>
+
+</body>
+</html>
